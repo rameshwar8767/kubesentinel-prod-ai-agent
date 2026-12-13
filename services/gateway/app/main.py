@@ -1,6 +1,6 @@
 """KubeSentinel FastAPI Gateway entrypoint."""
 
-from typing import Annotated
+from typing import Annotated, Any
 import uuid
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
@@ -16,6 +16,7 @@ from services.gateway.app.auth import (
     is_agent_allowed,
 )
 from services.gateway.app.config import GatewaySettings, get_settings
+from services.gateway.app.dispatcher import AgentDispatcher
 from services.gateway.app.guardrails import evaluate_prompt
 from services.gateway.app.rate_limit import SlidingWindowRateLimiter
 
@@ -41,6 +42,17 @@ def get_rate_limiter(
     return _rate_limiter
 
 
+def get_agent_dispatcher(
+    settings: Annotated[GatewaySettings, Depends(get_settings)],
+) -> AgentDispatcher:
+    """Provide HTTP dispatcher configured with agent service endpoints."""
+    return AgentDispatcher(
+        triage_url=settings.triage_agent_url,
+        remediation_url=settings.remediation_agent_url,
+        timeout_seconds=settings.agent_timeout_seconds,
+    )
+
+
 class TokenRequest(BaseModel):
     """Local development credentials payload."""
 
@@ -61,19 +73,24 @@ class AgentQueryRequest(BaseModel):
 
     target_agent: AgentTarget = AgentTarget.TRIAGE
     namespace: str = Field(default="demo-workloads", min_length=1, max_length=63, pattern=r"^[a-z0-9-]+$")
+    pod_name: str = Field(default="checkout-api", min_length=1, max_length=128, pattern=r"^[a-z0-9.-]+$")
     prompt: str = Field(min_length=1, max_length=4000)
+    approval_token: str | None = None
 
 
 class AgentQueryResponse(BaseModel):
-    """Gateway-validated response envelope."""
+    """Gateway-validated response envelope including agent execution telemetry."""
 
     request_id: str
     actor: str
     role: str
     target_agent: str
     namespace: str
+    pod_name: str
     status: str
     message: str
+    tool_calls: list[str] = Field(default_factory=list)
+    llm_telemetry: dict[str, Any] = Field(default_factory=dict)
 
 
 @app.get("/healthz", tags=["health"])
@@ -118,8 +135,9 @@ def query_agent(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     settings: Annotated[GatewaySettings, Depends(get_settings)],
     limiter: Annotated[SlidingWindowRateLimiter, Depends(get_rate_limiter)],
+    dispatcher: Annotated[AgentDispatcher, Depends(get_agent_dispatcher)],
 ) -> AgentQueryResponse:
-    """Authenticate, rate-limit, authorize, validate, and audit an agent request."""
+    """Authenticate, rate-limit, authorize, validate, audit, and dispatch an agent request."""
     request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
 
     allowed_rate, retry_after = limiter.allow_request(user.username)
@@ -184,15 +202,25 @@ def query_agent(
         prompt=body.prompt,
     )
 
+    agent_result = dispatcher.dispatch(
+        target_agent=body.target_agent,
+        request_id=request_id,
+        caller_user=user.username,
+        namespace=body.namespace,
+        pod_name=body.pod_name,
+        prompt=body.prompt,
+        approval_token=body.approval_token,
+    )
+
     return AgentQueryResponse(
         request_id=request_id,
         actor=user.username,
         role=user.role.value,
         target_agent=body.target_agent.value,
         namespace=body.namespace,
-        status="accepted",
-        message=(
-            f"Gateway accepted request for '{body.target_agent.value}' in namespace '{body.namespace}'. "
-            "Agent execution backend will be attached in Milestone 3."
-        ),
+        pod_name=body.pod_name,
+        status="completed",
+        message=str(agent_result.get("summary", "")),
+        tool_calls=list(agent_result.get("tool_calls", [])),
+        llm_telemetry=dict(agent_result.get("llm_telemetry", {})),
     )

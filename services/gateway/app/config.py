@@ -29,6 +29,10 @@ class GatewaySettings(BaseSettings):
     rate_limit_window_seconds: int = 60
     max_prompt_length: int = 2000
 
+    triage_agent_url: str = "http://127.0.0.1:8002/api/v1/agents/triage"
+    remediation_agent_url: str = "http://127.0.0.1:8002/api/v1/agents/remediate"
+    agent_timeout_seconds: float = 30.0
+
     @model_validator(mode="after")
     def enforce_non_local_secret_safety(self) -> "GatewaySettings":
         """Fail closed if staging or production starts with a weak or default JWT key."""

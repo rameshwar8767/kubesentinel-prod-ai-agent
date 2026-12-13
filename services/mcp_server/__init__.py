@@ -1,0 +1,1 @@
+"""KubeSentinel MCP Server package."""

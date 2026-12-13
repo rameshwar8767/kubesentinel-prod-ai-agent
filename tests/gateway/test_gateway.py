@@ -6,17 +6,36 @@ import logging
 from fastapi.testclient import TestClient
 import pytest
 
+from services.agents.app import main as agents_main
 from services.gateway.app import main as gateway_main
 from services.gateway.app.config import GatewaySettings, get_settings
+from services.gateway.app.dispatcher import AgentDispatcher
 from services.gateway.app.rate_limit import SlidingWindowRateLimiter
+from services.mcp_server.app import main as mcp_main
+from services.mcp_server.app.k8s_client import SimulatedK8sBackend
 
 
 @pytest.fixture()
 def client() -> TestClient:
-    """Create a TestClient with reset rate limiter and fresh local settings."""
+    """Create a TestClient wiring Gateway -> Agents -> MCP in-process."""
     get_settings.cache_clear()
     gateway_main._rate_limiter = SlidingWindowRateLimiter(max_requests=5, window_seconds=60)
-    return TestClient(gateway_main.app)
+
+    mcp_main._backend = SimulatedK8sBackend()
+    mcp_client = TestClient(mcp_main.app)
+    agents_main._http_client_override = mcp_client
+    agents_client = TestClient(agents_main.app)
+
+    gateway_main.app.dependency_overrides[gateway_main.get_agent_dispatcher] = lambda: AgentDispatcher(
+        triage_url="/api/v1/agents/triage",
+        remediation_url="/api/v1/agents/remediate",
+        http_client=agents_client,
+    )
+    try:
+        yield TestClient(gateway_main.app)
+    finally:
+        gateway_main.app.dependency_overrides.clear()
+        agents_main._http_client_override = None
 
 
 def _get_token(client: TestClient, username: str, password: str) -> str:
@@ -104,11 +123,15 @@ def test_operator_allowed_remediation_agent(client: TestClient) -> None:
         json={
             "target_agent": "remediation-agent",
             "namespace": "demo-workloads",
+            "pod_name": "checkout-api",
             "prompt": "Restart pod checkout-api after OOMKilled",
+            "approval_token": "local-dev-approval-secret-change-in-prod",
         },
     )
     assert resp.status_code == 200
-    assert resp.json()["target_agent"] == "remediation-agent"
+    body = resp.json()
+    assert body["target_agent"] == "remediation-agent"
+    assert "restart_pod" in body["tool_calls"]
 
 
 @pytest.mark.parametrize(
