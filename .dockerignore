@@ -1,0 +1,14 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+*.pyc
+.env
+.env.*
+infra
+deploy
+observability
+tests
+docs
+*.md
+!runbooks/*.md

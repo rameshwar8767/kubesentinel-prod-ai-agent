@@ -1,0 +1,68 @@
+# Sample target workloads inside demo-workloads for triage-agent and remediation-agent testing.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: checkout-api
+  namespace: demo-workloads
+spec:
+  serviceName: checkout-api
+  replicas: 1
+  selector:
+    matchLabels:
+      app: checkout-api
+  template:
+    metadata:
+      labels:
+        app: checkout-api
+    spec:
+      containers:
+        - name: checkout-api
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "INFO Starting checkout-api v1.4.2";
+              echo "WARN Memory usage reached 248Mi / 256Mi limit";
+              echo "ERROR Process terminated with exit code 137 (OOMKilled)";
+              exit 137
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "32Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: payment-worker
+  namespace: demo-workloads
+spec:
+  serviceName: payment-worker
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payment-worker
+  template:
+    metadata:
+      labels:
+        app: payment-worker
+    spec:
+      containers:
+        - name: payment-worker
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "INFO payment-worker healthy";
+              while true; do sleep 30; done
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "32Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
