@@ -30,6 +30,7 @@ class AgentDispatcher:
         target_agent: AgentTarget,
         request_id: str,
         caller_user: str,
+        caller_role: str,
         namespace: str,
         pod_name: str,
         prompt: str,
@@ -40,6 +41,7 @@ class AgentDispatcher:
         payload = {
             "request_id": request_id,
             "caller_user": caller_user,
+            "caller_role": caller_role,
             "namespace": namespace,
             "pod_name": pod_name,
             "prompt": prompt,

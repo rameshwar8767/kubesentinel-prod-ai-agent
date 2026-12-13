@@ -9,13 +9,15 @@ from pydantic import BaseModel, Field
 from services.agents.app.config import AgentSettings, get_agent_settings
 from services.agents.app.llm import LLMClient, build_llm_client
 from services.agents.app.mcp_client import MCPClient, MCPToolError
+from services.agents.app.rag_client import RAGClient
 from services.agents.app.remediation_graph import build_remediation_graph
 from services.agents.app.triage_graph import build_triage_graph
 
 app = FastAPI(title="KubeSentinel Agents Service", version="0.1.0")
 
-# Optional test override for injecting an ASGI/Mock httpx.Client.
+# Optional test overrides for injecting ASGI/Mock httpx.Client instances.
 _http_client_override: httpx.Client | None = None
+_rag_http_client_override: httpx.Client | None = None
 
 
 def get_llm_client(settings: Annotated[AgentSettings, Depends(get_agent_settings)]) -> LLMClient:
@@ -28,6 +30,7 @@ class AgentExecutionRequest(BaseModel):
 
     request_id: str
     caller_user: str
+    caller_role: str = "viewer"
     namespace: str = Field(default="demo-workloads", min_length=1, max_length=63)
     pod_name: str = Field(default="checkout-api", min_length=1, max_length=128)
     prompt: str = Field(min_length=1, max_length=2000)
@@ -44,6 +47,7 @@ class AgentExecutionResponse(BaseModel):
     tool_calls: list[str]
     evidence: dict[str, Any] = Field(default_factory=dict)
     llm_telemetry: dict[str, Any] = Field(default_factory=dict)
+    rag_telemetry: dict[str, Any] = Field(default_factory=dict)
 
 
 @app.get("/healthz")
@@ -70,12 +74,18 @@ def run_triage(
         agent_id="triage-agent",
         http_client=_http_client_override,
     )
-    graph = build_triage_graph(mcp, llm_client)
+    rag = (
+        RAGClient(rag_url=settings.rag_service_url, http_client=_rag_http_client_override)
+        if settings.rag_enabled
+        else None
+    )
+    graph = build_triage_graph(mcp, llm_client, rag)
     try:
         result = graph.invoke(
             {
                 "request_id": body.request_id,
                 "caller_user": body.caller_user,
+                "caller_role": body.caller_role,
                 "namespace": body.namespace,
                 "pod_name": body.pod_name,
                 "user_prompt": body.prompt,
@@ -92,6 +102,7 @@ def run_triage(
         tool_calls=result.get("tool_calls", []),
         evidence=result.get("evidence", {}),
         llm_telemetry=result.get("llm_telemetry", {}),
+        rag_telemetry=result.get("rag_telemetry", {}),
     )
 
 

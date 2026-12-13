@@ -91,6 +91,7 @@ class AgentQueryResponse(BaseModel):
     message: str
     tool_calls: list[str] = Field(default_factory=list)
     llm_telemetry: dict[str, Any] = Field(default_factory=dict)
+    rag_telemetry: dict[str, Any] = Field(default_factory=dict)
 
 
 @app.get("/healthz", tags=["health"])
@@ -206,6 +207,7 @@ def query_agent(
         target_agent=body.target_agent,
         request_id=request_id,
         caller_user=user.username,
+        caller_role=user.role.value,
         namespace=body.namespace,
         pod_name=body.pod_name,
         prompt=body.prompt,
@@ -223,4 +225,5 @@ def query_agent(
         message=str(agent_result.get("summary", "")),
         tool_calls=list(agent_result.get("tool_calls", [])),
         llm_telemetry=dict(agent_result.get("llm_telemetry", {})),
+        rag_telemetry=dict(agent_result.get("rag_telemetry", {})),
     )

@@ -26,6 +26,8 @@ class AgentSettings(BaseSettings):
     aws_region: str = "ap-south-1"
 
     mcp_server_url: str = "http://127.0.0.1:8001/mcp"
+    rag_service_url: str = "http://127.0.0.1:8003/api/v1/rag/retrieve"
+    rag_enabled: bool = True
     approval_secret: str = "local-dev-approval-secret-change-in-prod"
 
 

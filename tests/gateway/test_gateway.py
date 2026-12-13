@@ -13,17 +13,21 @@ from services.gateway.app.dispatcher import AgentDispatcher
 from services.gateway.app.rate_limit import SlidingWindowRateLimiter
 from services.mcp_server.app import main as mcp_main
 from services.mcp_server.app.k8s_client import SimulatedK8sBackend
+from services.rag_indexer.app import main as rag_main
 
 
 @pytest.fixture()
 def client() -> TestClient:
-    """Create a TestClient wiring Gateway -> Agents -> MCP in-process."""
+    """Create a TestClient wiring Gateway -> Agents -> MCP + RAG in-process."""
     get_settings.cache_clear()
     gateway_main._rate_limiter = SlidingWindowRateLimiter(max_requests=5, window_seconds=60)
 
     mcp_main._backend = SimulatedK8sBackend()
+    rag_main._rag_service = None
     mcp_client = TestClient(mcp_main.app)
+    rag_client = TestClient(rag_main.app)
     agents_main._http_client_override = mcp_client
+    agents_main._rag_http_client_override = rag_client
     agents_client = TestClient(agents_main.app)
 
     gateway_main.app.dependency_overrides[gateway_main.get_agent_dispatcher] = lambda: AgentDispatcher(
@@ -36,6 +40,7 @@ def client() -> TestClient:
     finally:
         gateway_main.app.dependency_overrides.clear()
         agents_main._http_client_override = None
+        agents_main._rag_http_client_override = None
 
 
 def _get_token(client: TestClient, username: str, password: str) -> str:

@@ -1,0 +1,1 @@
+"""RAG Indexer application package."""
