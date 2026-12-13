@@ -1,32 +1,17 @@
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
 .venv/
 venv/
 .pytest_cache/
-.coverage
-htmlcov/
 
 # Environment & Secrets
 .env
-.env.local
-.env.*.local
-*.pem
-*.key
+.env.*
+!.env.example
 
-# Terraform
-**/.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-!*.tfvars.example
-crash.log
-
-# Logs & Local Data
-*.log
-logs/
-data/
+# Previous archived work
+_archive/
 
 # IDE & OS
 .vscode/
