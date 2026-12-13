@@ -9,7 +9,7 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY services/agents/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install --retries 10 --default-timeout=60 -r requirements.txt
 
 FROM python:3.13-slim AS runtime
 
