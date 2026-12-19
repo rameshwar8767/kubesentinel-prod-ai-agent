@@ -1,1 +1,0 @@
-"""KubeSentinel API Gateway package."""
